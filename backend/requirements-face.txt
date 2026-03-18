@@ -1,0 +1,7 @@
+# Face Recognition Dependencies
+# Install these separately if you want face recognition
+# Note: Requires C++ Build Tools and may have file locking issues on Windows
+
+insightface==0.7.3
+
+
