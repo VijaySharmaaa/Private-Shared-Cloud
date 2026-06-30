@@ -342,9 +342,6 @@ export default function UploadButton() {
       }
       sessionResponse = await api.post("/media/upload/create-session/", sessionData);
     } catch (error) {
-      if (error.response?.status === 401) {
-        throw new Error("Session expired. Please refresh the page and try again.");
-      }
       throw error;
     }
 
@@ -359,6 +356,11 @@ export default function UploadButton() {
       // Check if upload was cancelled before each chunk
       if (cancelUploadRef.current) {
         throw new Error("Upload cancelled");
+      }
+
+      // Proactively refresh token every 20 chunks to prevent expiry during large uploads
+      if (i > 0 && i % 20 === 0) {
+        try { await refreshTokenIfNeeded(); } catch {}
       }
 
       const start = i * CHUNK_SIZE;
@@ -377,9 +379,6 @@ export default function UploadButton() {
           },
         });
       } catch (error) {
-        if (error.response?.status === 401) {
-          throw new Error("Session expired during upload. Please refresh the page and try again.");
-        }
         throw error;
       }
 
@@ -522,7 +521,7 @@ export default function UploadButton() {
         <>
           <label
             htmlFor="file-upload"
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-sm hover:shadow-md justify-center"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-all cursor-pointer bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-sm hover:shadow-md justify-center"
         onClick={(e) => {
           // Prevent any navigation or form submission
           e.preventDefault();
@@ -539,13 +538,12 @@ export default function UploadButton() {
           }
         }}
           >
-            <HiUpload className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
-            <span className="hidden sm:inline">Upload Files</span>
-            <span className="sm:hidden">Upload</span>
+            <HiUpload className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Upload Files</span>
           </label>
           <label
             htmlFor="folder-upload"
-            className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all cursor-pointer justify-center ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-all cursor-pointer justify-center ${
               isDarkMode
                 ? "bg-gray-700 hover:bg-gray-600 active:bg-gray-500 text-white"
                 : "bg-gray-200 hover:bg-gray-300 active:bg-gray-400 text-gray-700"
@@ -555,9 +553,8 @@ export default function UploadButton() {
               e.stopPropagation();
             }}
           >
-            <HiFolder className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
-            <span className="hidden sm:inline">Upload Folder</span>
-            <span className="sm:hidden">Folder</span>
+            <HiFolder className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Upload Folder</span>
           </label>
         </>
       ) : (

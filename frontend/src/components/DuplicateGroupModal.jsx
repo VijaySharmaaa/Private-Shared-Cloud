@@ -3,7 +3,16 @@ import AuthenticatedImage from './AuthenticatedImage'
 import MediaViewerModal from './MediaViewerModal'
 import { HiX, HiDownload } from 'react-icons/hi'
 import { downloadMediaSeparated } from '../utils/downloadUtils'
+import { useAuthStore } from '../store/authStore'
 import usePopup from '../hooks/usePopup.jsx'
+
+function formatFileSize(bytes) {
+  if (!bytes) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
 
 export default function DuplicateGroupModal({
   isOpen,
@@ -20,6 +29,8 @@ export default function DuplicateGroupModal({
   const [viewerIndex, setViewerIndex] = useState(null)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isDownloadingAll, setIsDownloadingAll] = useState(false)
+  const { user } = useAuthStore()
+  const isAdmin = user?.is_admin
   const { showAlert } = usePopup(isDarkMode)
 
   useEffect(() => {
@@ -71,18 +82,18 @@ export default function DuplicateGroupModal({
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
       aria-label="Similar items"
     >
       <div
-        className={`w-full max-w-5xl rounded-2xl shadow-xl ${
+        className={`w-full max-h-[85vh] sm:max-h-none sm:max-w-2xl md:max-w-4xl lg:max-w-5xl rounded-t-2xl sm:rounded-2xl shadow-xl ${
           isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200/10">
+        <div className="flex items-center justify-between px-3 py-3 sm:px-5 sm:py-4 border-b border-gray-200/10">
           <div className="text-sm font-semibold">
             Similar ({items.length})
           </div>
@@ -147,8 +158,8 @@ export default function DuplicateGroupModal({
           </div>
         </div>
 
-        <div className="px-5 py-5 max-h-[70vh] overflow-y-auto">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="px-3 py-3 sm:px-5 sm:py-5 max-h-[60vh] sm:max-h-[70vh] overflow-y-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3 md:gap-4">
             {items.map((media) => {
               const isSelected = selectedMedia?.has(media.id)
 
@@ -186,9 +197,22 @@ export default function DuplicateGroupModal({
                     </div>
                   )}
 
-                  {media.media_type === 'video' && media.duration && (
-                    <div className="absolute bottom-2 left-2 bg-black bg-opacity-60 text-white text-xs px-1.5 py-0.5 rounded-md">
-                      {formatDuration(media.duration)}
+                  {media.media_type === 'video' && (
+                    <div className="absolute bottom-2 left-2 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                      <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                      <span>{media.duration ? formatDuration(media.duration) : ''}</span>
+                    </div>
+                  )}
+
+                  {/* File info for admins - bottom right */}
+                  {isAdmin && (media.file_size || media.width) && (
+                    <div className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] leading-tight px-1.5 py-1 rounded-md text-right">
+                      {media.width && media.height && (
+                        <div>{media.width}x{media.height}</div>
+                      )}
+                      {media.file_size && (
+                        <div>{formatFileSize(media.file_size)}</div>
+                      )}
                     </div>
                   )}
 

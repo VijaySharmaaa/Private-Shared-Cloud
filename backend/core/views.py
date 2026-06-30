@@ -16,7 +16,9 @@ from .serializers import (
 )
 import csv
 import json
+import subprocess
 from io import StringIO
+from argon2 import PasswordHasher
 
 User = get_user_model()
 
@@ -183,8 +185,6 @@ def provision_users(request):
     Provision users from CSV or phone numbers list
     Admin only
     """
-    import json
-    
     phone_numbers = request.data.get('phone_numbers', [])
     csv_file = request.FILES.get('csv_file')
     
@@ -213,15 +213,14 @@ def provision_users(request):
     
     created = []
     skipped = []
-    
+
+    hasher = PasswordHasher()
+    default_password_hash = hasher.hash('12345')
+
     for phone_number in phone_numbers:
         phone_number = phone_number.strip()
         if not phone_number:
             continue
-        
-        from argon2 import PasswordHasher
-        hasher = PasswordHasher()
-        default_password_hash = hasher.hash('12345')
         
         user, created_flag = User.objects.get_or_create(
             phone_number=phone_number,
@@ -265,16 +264,25 @@ def list_users(request):
     
     # Get search query
     search = request.query_params.get('search', '').strip()
-    
+    project_id = request.query_params.get('project_id', '').strip()
+
     # Build queryset
     queryset = User.objects.all()
-    
+
+    # Filter by project membership
+    if project_id:
+        from projects.models import UserProject
+        user_ids = UserProject.objects.filter(
+            project_id=project_id
+        ).values_list('user_id', flat=True)
+        queryset = queryset.filter(id__in=user_ids)
+
     # Apply search filter
     if search:
         queryset = queryset.filter(
             Q(phone_number__icontains=search) | Q(name__icontains=search)
         )
-    
+
     # Order by created_at (newest first)
     queryset = queryset.order_by('-created_at')
     
@@ -318,9 +326,7 @@ def reset_user_password(request, user_id):
         }, status=status.HTTP_400_BAD_REQUEST)
     
     # Reset to default password "12345"
-    from argon2 import PasswordHasher
-    hasher = PasswordHasher()
-    user.password_hash = hasher.hash('12345')
+    user.password_hash = PasswordHasher().hash('12345')
     user.must_set_password = True
     user.save(update_fields=['password_hash', 'must_set_password'])
     
@@ -361,4 +367,144 @@ def delete_user(request, user_id):
     return Response({
         'message': f'User {phone_number} deleted successfully'
     }, status=status.HTTP_200_OK)
+
+
+# Tunnel state
+_tunnel_state = {'url': None, 'process': None}
+
+
+def _is_tunnel_running():
+    """Check if cloudflared process is alive"""
+    proc = _tunnel_state.get('process')
+    if proc and proc.poll() is None:
+        return True
+    # Also check if any cloudflared is running system-wide
+    try:
+        result = subprocess.run(
+            ['tasklist', '/FI', 'IMAGENAME eq cloudflared.exe', '/NH'],
+            capture_output=True, text=True, timeout=5
+        )
+        return 'cloudflared.exe' in result.stdout
+    except Exception:
+        return False
+
+
+def _start_tunnel(port=None):
+    """Start cloudflared quick tunnel pointing to localhost"""
+    import re
+    import threading
+
+    if not port:
+        port = getattr(settings, 'FRONTEND_PORT', 6969)
+
+    target = f'http://localhost:{port}'
+
+    try:
+        proc = subprocess.Popen(
+            ['cloudflared', 'tunnel', '--url', target],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        _tunnel_state['process'] = proc
+
+        # Read output in background to capture the URL
+        url_captured = threading.Event()
+
+        def read_output():
+            for line in proc.stdout:
+                match = re.search(r'(https://[a-zA-Z0-9\-]+\.trycloudflare\.com)', line)
+                if match:
+                    _tunnel_state['url'] = match.group(1)
+                    url_captured.set()
+
+        t = threading.Thread(target=read_output, daemon=True)
+        t.start()
+
+        # Wait up to 15s for URL
+        url_captured.wait(timeout=15)
+        return _tunnel_state['url']
+
+    except FileNotFoundError:
+        return None
+    except Exception:
+        return None
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def tunnel_url(request):
+    """
+    GET /api/auth/tunnel-url/
+    Returns the current Cloudflare tunnel URL.
+    If tunnel is not running, starts it automatically (admin only via ?start=true).
+    """
+    from django.conf import settings
+
+    auto_start = request.query_params.get('start', '').lower() == 'true'
+
+    # If we have a URL and tunnel is running, return it
+    if _tunnel_state['url'] and _is_tunnel_running():
+        return Response({
+            'url': _tunnel_state['url'],
+            'active': True,
+        })
+
+    # Tunnel not running
+    if not auto_start:
+        return Response({
+            'url': None,
+            'active': False,
+            'message': 'Tunnel not running. Add ?start=true to start it (admin only).',
+        })
+
+    # Auto-start requires admin
+    if not request.user or not request.user.is_authenticated or not request.user.is_admin:
+        return Response({
+            'url': None,
+            'active': False,
+            'error': 'Admin login required to start tunnel',
+        }, status=status.HTTP_403_FORBIDDEN)
+
+    # Start tunnel
+    port = getattr(settings, 'FRONTEND_PORT', 6969)
+    url = _start_tunnel(port)
+
+    if url:
+        return Response({
+            'url': url,
+            'active': True,
+            'message': f'Tunnel started -> {url}',
+        })
+    else:
+        return Response({
+            'url': None,
+            'active': False,
+            'error': 'Failed to start cloudflared. Is it installed? (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)',
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def set_tunnel_url(request):
+    """Manually set the tunnel URL (admin only)"""
+    url = request.data.get('url', '').strip()
+    _tunnel_state['url'] = url or None
+    return Response({'url': _tunnel_state['url'], 'message': 'Tunnel URL updated'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def stop_tunnel(request):
+    """Stop the cloudflared tunnel (admin only)"""
+    proc = _tunnel_state.get('process')
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    _tunnel_state['url'] = None
+    _tunnel_state['process'] = None
+    return Response({'message': 'Tunnel stopped', 'active': False})
 

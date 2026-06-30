@@ -156,14 +156,14 @@ export default function Projects() {
       setProjectDescription('')
       setCreateFormPhoneNumbers('')
       
-      let message = 'Project created'
+      let message = 'Memory created'
       if (data.userResults && data.userResults.total > 0) {
         message += `\n${data.userResults.total} user${data.userResults.total === 1 ? '' : 's'} added`
       }
       void showAlert(message)
     },
     onError: (error) => {
-      const msg = error?.response?.data?.error || error.message || 'Failed to create project'
+      const msg = error?.response?.data?.error || error.message || 'Failed to create memory'
       void showAlert(`Error: ${msg}`)
     },
   })
@@ -174,10 +174,10 @@ export default function Projects() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void showAlert('Project deleted')
+      void showAlert('Memory deleted')
     },
     onError: (error) => {
-      const msg = error?.response?.data?.error || error.message || 'Failed to delete project'
+      const msg = error?.response?.data?.error || error.message || 'Failed to delete memory'
       void showAlert(`Error: ${msg}`)
     },
   })
@@ -213,10 +213,10 @@ export default function Projects() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void showAlert('Project updated')
+      void showAlert('Memory updated')
     },
     onError: (error) => {
-      const msg = error?.response?.data?.error || error.message || 'Failed to update project'
+      const msg = error?.response?.data?.error || error.message || 'Failed to update memory'
       void showAlert(`Error: ${msg}`)
     },
   })
@@ -396,7 +396,7 @@ export default function Projects() {
       {typeof document !== 'undefined' && (
         <>
           {document.getElementById('page-header-content') && createPortal(
-            <h2 className={`text-base font-normal ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Projects</h2>,
+            <h2 className={`text-base font-normal ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>Memories</h2>,
             document.getElementById('page-header-content')
           )}
           {document.getElementById('page-header-actions') && createPortal(
@@ -411,19 +411,19 @@ export default function Projects() {
                     setCreateFormPhoneNumbers('')
                   }
                 }}
-                className={`px-4 py-2 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ${
+                className={`text-xs px-3 py-1.5 text-white font-medium rounded-md transition-colors flex items-center gap-1.5 ${
                   showCreateForm ? 'bg-gray-600 hover:bg-gray-500' : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
                 {showCreateForm ? (
                   <>
-                    <HiX className="w-4 h-4" />
+                    <HiX className="w-3.5 h-3.5" />
                     Close
                   </>
                 ) : (
                   <>
-                    <HiPlus className="w-4 h-4" />
-                    Create Project
+                    <HiPlus className="w-3.5 h-3.5" />
+                    Create Memory
                   </>
                 )}
               </button>
@@ -433,7 +433,7 @@ export default function Projects() {
         </>
       )}
 
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 min-h-0 overflow-y-auto">
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-20 md:pb-8 flex-1 min-h-0 overflow-y-auto">
         {showCreateForm && user?.is_admin && (
           <div
             className={`rounded-lg shadow p-6 mb-6 ${
@@ -441,12 +441,12 @@ export default function Projects() {
             }`}
           >
             <h3 className={`text-lg font-semibold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-              Create New Project
+              Create New Memory
             </h3>
             <form onSubmit={handleCreate}>
               <div className="mb-4">
                 <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                  Project Name *
+                  Memory Name *
                 </label>
                 <input
                   value={projectName}
@@ -456,7 +456,7 @@ export default function Projects() {
                       ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400'
                       : 'border-gray-300 bg-white text-gray-900'
                   }`}
-                  placeholder="Enter project name"
+                  placeholder="Enter memory name"
                 />
               </div>
 
@@ -473,7 +473,7 @@ export default function Projects() {
                       ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400'
                       : 'border-gray-300 bg-white text-gray-900'
                   }`}
-                  placeholder="Enter project description (optional)"
+                  placeholder="Enter description (optional)"
                 />
               </div>
 
@@ -500,25 +500,25 @@ export default function Projects() {
               <button
                 type="submit"
                 disabled={createMutation.isPending}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >
-                {createMutation.isPending ? 'Creating...' : 'Create Project'}
+                {createMutation.isPending ? 'Creating...' : 'Create Memory'}
               </button>
             </form>
           </div>
         )}
 
         {isLoading ? (
-          <div className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>Loading projects...</div>
+          <div className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>Loading memories...</div>
         ) : projects.length === 0 ? (
           <div
             className={`rounded-lg shadow p-10 text-center border ${
               isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
             }`}
           >
-            <div className={`text-lg ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>No projects yet</div>
+            <div className={`text-lg ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>No memories yet</div>
             <div className={`text-xs mt-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-500'}`}>
-              {user?.is_admin ? 'Create a project to get started.' : 'You are not assigned to any projects.'}
+              {user?.is_admin ? 'Create a memory to get started.' : 'You are not assigned to any memories.'}
             </div>
           </div>
         ) : (
@@ -561,7 +561,7 @@ export default function Projects() {
                             ? 'text-blue-400 hover:bg-gray-700 hover:text-blue-300'
                             : 'text-blue-600 hover:bg-gray-100 hover:text-blue-700'
                         }`}
-                        title="Edit project"
+                        title="Edit memory"
                       >
                         <HiPencil className="w-5 h-5" />
                       </button>
@@ -577,7 +577,7 @@ export default function Projects() {
                             ? 'text-red-400 hover:bg-gray-700 hover:text-red-300'
                             : 'text-red-600 hover:bg-gray-100 hover:text-red-700'
                         } disabled:opacity-50`}
-                        title="Delete project"
+                        title="Delete memory"
                       >
                         <HiTrash className="w-5 h-5" />
                       </button>
@@ -614,7 +614,7 @@ export default function Projects() {
               }`}
             >
               <h2 className={`text-xl font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                Edit Project - {projectDetails.name}
+                Edit Memory - {projectDetails.name}
               </h2>
               <button
                 onClick={() => {
@@ -643,7 +643,7 @@ export default function Projects() {
                 <form onSubmit={handleUpdateProject}>
                   <div className="mb-4">
                     <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
-                      Project Name *
+                      Memory Name *
                     </label>
                     <input
                       value={editProjectName}
@@ -653,7 +653,7 @@ export default function Projects() {
                           ? 'bg-gray-800 border-gray-600 text-white placeholder-gray-400'
                           : 'border-gray-300 bg-white text-gray-900'
                       }`}
-                      placeholder="Enter project name"
+                      placeholder="Enter memory name"
                       required
                     />
                   </div>
@@ -671,7 +671,7 @@ export default function Projects() {
                           ? 'bg-gray-800 border-gray-600 text-white placeholder-gray-400'
                           : 'border-gray-300 bg-white text-gray-900'
                       }`}
-                      placeholder="Enter project description (optional)"
+                      placeholder="Enter description (optional)"
                     />
                   </div>
 

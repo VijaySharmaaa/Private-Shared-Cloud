@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, memo, useMemo } from 'react'
 import api from '../api'
 
 // Image cache to avoid re-fetching the same images
@@ -46,6 +46,12 @@ const processQueue = () => {
 
 // Add to cache with LRU eviction
 const addToCache = (src, blobUrl) => {
+  // Remove existing entry from access order first (move to end)
+  const existingIndex = cacheAccessOrder.indexOf(src)
+  if (existingIndex !== -1) {
+    cacheAccessOrder.splice(existingIndex, 1)
+  }
+
   // If cache is full, remove least recently used
   if (imageCache.size >= MAX_CACHE_SIZE && !imageCache.has(src)) {
     const lruKey = cacheAccessOrder.shift()
@@ -55,16 +61,9 @@ const addToCache = (src, blobUrl) => {
       imageCache.delete(lruKey)
     }
   }
-  
+
   imageCache.set(src, blobUrl)
   cacheAccessOrder.push(src)
-  
-  // Remove from access order if it was already there (move to end)
-  const existingIndex = cacheAccessOrder.indexOf(src)
-  if (existingIndex !== -1 && existingIndex !== cacheAccessOrder.length - 1) {
-    cacheAccessOrder.splice(existingIndex, 1)
-    cacheAccessOrder.push(src)
-  }
 }
 
 // Get from cache (updates LRU order)
@@ -81,12 +80,63 @@ const getFromCache = (src) => {
   return null
 }
 
+// Extracted outside component to avoid recreating on every render
+function getPlaceholderStyles(aspectRatio, className) {
+  if (aspectRatio) {
+    return {
+      className: 'block w-full bg-gray-200 dark:bg-gray-800 relative overflow-hidden',
+      style: {
+        aspectRatio: `${aspectRatio}`,
+        paddingBottom: `${(1 / aspectRatio) * 100}%`
+      }
+    }
+  }
+
+  const allClasses = className ? className.split(' ').filter(Boolean) : []
+
+  let sizingClasses = allClasses
+    .filter(cls =>
+      cls.startsWith('w-') ||
+      cls.startsWith('h-') ||
+      cls.startsWith('aspect-') ||
+      cls.startsWith('min-') ||
+      cls.startsWith('max-')
+    )
+    .join(' ')
+    .trim()
+
+  const hasAspectRatio = /aspect-/.test(sizingClasses)
+  const hasHAuto = /\bh-auto\b/.test(sizingClasses)
+  const hasHFull = /\bh-full\b/.test(sizingClasses)
+  const hasHValue = /h-\[|h-screen|h-\d+/.test(sizingClasses)
+  const hasMaxH = /max-h-/.test(sizingClasses)
+  const hasWFull = /w-full/.test(sizingClasses)
+
+  if (hasHAuto && !hasAspectRatio && !hasHFull && !hasHValue) {
+    sizingClasses = sizingClasses.replace(/\bh-auto\b/g, 'aspect-square')
+  }
+  if ((hasHFull || hasMaxH) && !hasWFull) {
+    sizingClasses = `w-full ${sizingClasses}`.trim()
+  }
+  if (!hasWFull && sizingClasses) {
+    sizingClasses = `w-full ${sizingClasses}`.trim()
+  }
+  if (!sizingClasses) {
+    sizingClasses = 'w-full aspect-square'
+  }
+
+  return {
+    className: `block ${sizingClasses} bg-gray-200 dark:bg-gray-800 relative overflow-hidden`,
+    style: {}
+  }
+}
+
 /**
  * Component that loads images with authentication headers
  * This is needed because <img> tags don't automatically include Authorization headers
  * Now includes caching and Intersection Observer for better performance
  */
-export default function AuthenticatedImage({ src, alt, className, loading = 'lazy', width, height, ...props }) {
+function AuthenticatedImage({ src, alt, className, loading = 'lazy', width, height, style: imgStyle, ...props }) {
   const [imageUrl, setImageUrl] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -292,69 +342,8 @@ export default function AuthenticatedImage({ src, alt, className, loading = 'laz
   }, [src, shouldLoad])
 
   // Calculate placeholder dimensions based on database dimensions or CSS classes
-  const getPlaceholderStyles = () => {
-    // If we have dimensions from database, use them for perfect matching (available immediately!)
-    if (aspectRatio) {
-      return {
-        className: 'block w-full bg-gray-200 dark:bg-gray-800 relative overflow-hidden',
-        style: {
-          aspectRatio: `${aspectRatio}`,
-          paddingBottom: `${(1 / aspectRatio) * 100}%` // Fallback for older browsers
-        }
-      }
-    }
-    
-    // Fallback to CSS class extraction if dimensions not available from database
-    const allClasses = className ? className.split(' ').filter(Boolean) : []
-    
-    let sizingClasses = allClasses
-      .filter(cls => 
-        cls.startsWith('w-') || 
-        cls.startsWith('h-') || 
-        cls.startsWith('aspect-') ||
-        cls.startsWith('min-') ||
-        cls.startsWith('max-')
-      )
-      .join(' ')
-      .trim()
-    
-    // Check what we have
-    const hasAspectRatio = /aspect-/.test(sizingClasses)
-    const hasHAuto = /\bh-auto\b/.test(sizingClasses)
-    const hasHFull = /\bh-full\b/.test(sizingClasses)
-    const hasHValue = /h-\[|h-screen|h-\d+/.test(sizingClasses)
-    const hasMaxH = /max-h-/.test(sizingClasses)
-    const hasWFull = /w-full/.test(sizingClasses)
-    
-    // For placeholder: h-auto on div collapses, so we need to replace it
-    // If we have w-full h-auto without aspect ratio, default to aspect-square (common for thumbnails)
-    if (hasHAuto && !hasAspectRatio && !hasHFull && !hasHValue) {
-      sizingClasses = sizingClasses.replace(/\bh-auto\b/g, 'aspect-square')
-    }
-    
-    // If we have h-full or max-h, keep them but ensure we have width
-    if ((hasHFull || hasMaxH) && !hasWFull) {
-      sizingClasses = `w-full ${sizingClasses}`.trim()
-    }
-    
-    // Ensure we always have width for proper rendering
-    if (!hasWFull && sizingClasses) {
-      sizingClasses = `w-full ${sizingClasses}`.trim()
-    }
-    
-    // Default to w-full aspect-square if no sizing classes (matches page fallback placeholders)
-    if (!sizingClasses) {
-      sizingClasses = 'w-full aspect-square'
-    }
-    
-    return {
-      className: `block ${sizingClasses} bg-gray-200 dark:bg-gray-800 relative overflow-hidden`,
-      style: {}
-    }
-  }
-  
-  const placeholderStyles = getPlaceholderStyles()
-  
+  const placeholderStyles = useMemo(() => getPlaceholderStyles(aspectRatio, className), [aspectRatio, className])
+
   // Loading indicator classes - absolutely positioned to not affect container size
   const loadingIndicatorClasses = "absolute inset-0 flex items-center justify-center"
 
@@ -418,6 +407,7 @@ export default function AuthenticatedImage({ src, alt, className, loading = 'laz
         className={`absolute inset-0 w-full h-full transition-opacity duration-300 ${imageLoaded ? 'opacity-100' : 'opacity-0'}`}
         style={{
           objectFit: 'cover',
+          ...imgStyle,
         }}
         loading={loading}
         onLoad={() => {
@@ -432,4 +422,6 @@ export default function AuthenticatedImage({ src, alt, className, loading = 'laz
     </div>
   )
 }
+
+export default memo(AuthenticatedImage)
 

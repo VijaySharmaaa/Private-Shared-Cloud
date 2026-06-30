@@ -18,7 +18,7 @@ from sklearn.cluster import DBSCAN
 from sklearn.metrics.pairwise import cosine_similarity
 
 from .models import Person, FaceDetection
-from media.models import MediaFile
+from media.models import MediaFile, MediaCollection
 
 try:
     import insightface
@@ -214,6 +214,64 @@ def assign_face_to_person(face_embedding: np.ndarray):
     return p, True
 
 
+def sync_person_album(person):
+    """
+    Create or update a MediaCollection (album) for a Person.
+    Keeps the album in sync with all media files that contain this person's face.
+    Album is named after the person (or "Person {id}" if unnamed).
+    """
+    if not person:
+        return None
+
+    token = f"person_album:{person.id}"
+    display_name = person.name or f"Person {person.id}"
+
+    # Find existing album by token in description
+    album = MediaCollection.objects.filter(description__icontains=token).first()
+
+    if not album:
+        # Find admin user to own the album
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        admin_user = User.objects.filter(is_admin=True).first() or User.objects.first()
+
+        album = MediaCollection.objects.create(
+            name=display_name,
+            description=f"Auto-generated album for {display_name} [{token}]",
+            created_by=admin_user,
+        )
+    else:
+        # Update name if person was renamed
+        if album.name != display_name:
+            album.name = display_name
+            album.save(update_fields=['name'])
+
+    # Sync media files: only IMAGES where this person has a face (skip video-only)
+    media_ids = set(
+        FaceDetection.objects.filter(person=person, media_file__media_type='image')
+        .values_list('media_file_id', flat=True)
+        .distinct()
+    )
+
+    # If person has no image faces, delete album if it exists and skip
+    if not media_ids:
+        if album and album.pk:
+            album.delete()
+        return None
+
+    current_ids = set(album.media_files.values_list('id', flat=True))
+
+    to_add = media_ids - current_ids
+    if to_add:
+        album.media_files.add(*MediaFile.objects.filter(id__in=to_add))
+
+    to_remove = current_ids - media_ids
+    if to_remove:
+        album.media_files.remove(*MediaFile.objects.filter(id__in=to_remove))
+
+    return album
+
+
 def reset_face_assignments(delete_people=True):
     """
     Reset all face->person assignments.
@@ -247,8 +305,9 @@ def process_face_recognition(self, media_file_id: int):
             raise FileNotFoundError(f"File not found: {media_file.file_path}")
 
         face_model = get_face_model()
-        all_full_front_faces = []
-        
+        all_faces = []
+        min_face_px = getattr(settings, "FACE_MIN_SIZE_PX", 40)
+
         # Process images
         if media_file.media_type == MediaFile.MEDIA_TYPE_IMAGE:
             img = cv2.imread(media_file.file_path)
@@ -260,56 +319,58 @@ def process_face_recognition(self, media_file_id: int):
             if not faces:
                 return f"No faces detected in {media_file_id}"
 
-            img_h, img_w = img.shape[:2]
-            full_front_faces = [f for f in faces if _is_full_front_face(f, img_w, img_h)]
-            
-            # Only process full frontal faces - no fallback
-            if not full_front_faces:
-                return f"No full frontal faces detected in {media_file_id} (only processing full frontal faces)"
-            
-            all_full_front_faces = full_front_faces
-        
+            # Filter only by minimum size (skip tiny faces with bad embeddings)
+            for f in faces:
+                bbox = f.bbox.astype(int)
+                w = max(0, int(bbox[2]) - int(bbox[0]))
+                h = max(0, int(bbox[3]) - int(bbox[1]))
+                if w >= min_face_px and h >= min_face_px:
+                    all_faces.append(f)
+
+            if not all_faces:
+                return f"No valid faces detected in {media_file_id} (all below {min_face_px}px)"
+
         # Process videos
         else:  # MEDIA_TYPE_VIDEO
-            # Extract frames from video at intervals
-            frame_interval_seconds = getattr(settings, "VIDEO_FACE_FRAME_INTERVAL", 3.0)  # Sample every 3 seconds
-            max_frames = getattr(settings, "VIDEO_FACE_MAX_FRAMES", 30)  # Max 30 frames per video
-            
+            frame_interval_seconds = getattr(settings, "VIDEO_FACE_FRAME_INTERVAL", 3.0)
+            max_frames = getattr(settings, "VIDEO_FACE_MAX_FRAMES", 30)
+
             cap = cv2.VideoCapture(media_file.file_path)
             if not cap.isOpened():
                 raise ValueError(f"Could not open video: {media_file.file_path}")
-            
+
             fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
             frame_interval = int(fps * frame_interval_seconds)
             total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-            video_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            video_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            
+
             frames_collected = 0
             frame_number = 0
-            
+
             while frames_collected < max_frames and frame_number < total_frames:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
                 ret, frame = cap.read()
-                
+
                 if not ret:
                     break
-                
-                # Process this frame for faces
+
                 faces = face_model.get(frame)
                 if faces:
-                    full_front_faces = [f for f in faces if _is_full_front_face(f, video_width, video_height)]
-                    all_full_front_faces.extend(full_front_faces)
-                
+                    for f in faces:
+                        bbox = f.bbox.astype(int)
+                        w = max(0, int(bbox[2]) - int(bbox[0]))
+                        h = max(0, int(bbox[3]) - int(bbox[1]))
+                        if w >= min_face_px and h >= min_face_px:
+                            all_faces.append(f)
+
                 frames_collected += 1
                 frame_number += frame_interval
-            
+
             cap.release()
-            
-            if not all_full_front_faces:
-                return f"No full frontal faces detected in video {media_file_id} (processed {frames_collected} frames, only processing full frontal faces)"
-        
-        faces_to_process = all_full_front_faces
+
+            if not all_faces:
+                return f"No valid faces detected in video {media_file_id} ({frames_collected} frames sampled)"
+
+        faces_to_process = all_faces
 
         existing_faces = FaceDetection.objects.filter(media_file=media_file).only(
             "embedding", "x", "y", "width", "height"
@@ -373,6 +434,9 @@ def process_face_recognition(self, media_file_id: int):
                 )
 
                 person.update_embedding()
+
+                # Sync person's album with their media
+                sync_person_album(person)
 
             new_face_count += 1
             if created_new:
@@ -461,6 +525,7 @@ def refine_people_clusters():
 
             FaceDetection.objects.filter(id__in=fids).update(person=person)
             person.update_embedding()
+            sync_person_album(person)
 
         merge_msg = merge_duplicate_people()
         return f"Refined {len(clusters)} clusters ({created} new, {reused} reused). {merge_msg}"
@@ -534,7 +599,12 @@ def merge_duplicate_people():
                 target.save(update_fields=["name", "updated_at"])
 
             target.update_embedding()
+
+            # Delete source person's album, sync target's album
+            source_token = f"person_album:{source.id}"
+            MediaCollection.objects.filter(description__icontains=source_token).delete()
             source.delete()
+            sync_person_album(target)
 
             merged.add(source.id)
             merged_count += 1

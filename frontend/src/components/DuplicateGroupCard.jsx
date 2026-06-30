@@ -1,6 +1,7 @@
+import { memo } from "react";
 import AuthenticatedImage from "./AuthenticatedImage";
 
-export default function DuplicateGroupCard({
+function DuplicateGroupCard({
   items,
   isDarkMode,
   onToggle,
@@ -75,7 +76,7 @@ export default function DuplicateGroupCard({
 
         {showVideoBadge && primary.media_type === "video" && (
           <div className="absolute bottom-2 right-2 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-            <span>{">"}</span>
+            <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
             <span>{primary.duration ? formatDuration(primary.duration) : ""}</span>
           </div>
         )}
@@ -83,6 +84,8 @@ export default function DuplicateGroupCard({
     </div>
   );
 }
+
+export default memo(DuplicateGroupCard)
 
 function formatDuration(seconds) {
   if (!seconds) return "";

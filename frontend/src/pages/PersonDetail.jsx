@@ -58,12 +58,17 @@ export default function PersonDetail() {
 
   const deleteMediaMutation = useMutation({
     mutationFn: async (mediaIds) => {
-      await api.post('/media/files/delete_selected/', { media_ids: mediaIds })
+      const response = await api.post('/media/files/delete_selected/', { media_ids: mediaIds })
+      return response.data
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries(['person', id, 'media'])
       queryClient.invalidateQueries(['people'])
       setSelectedMedia(new Set())
+      const { forbidden = [] } = data || {}
+      if (forbidden.length > 0) {
+        void showAlert(`${(data.deleted || []).length} file(s) deleted. ${forbidden.length} file(s) were not deleted because they were uploaded by another user.`)
+      }
     },
   })
 
@@ -156,6 +161,9 @@ export default function PersonDetail() {
 
   // Move useMemo BEFORE early returns to maintain hook order
   const groupedMedia = useMemo(() => groupMediaByDuplicate(mediaFiles), [mediaFiles])
+  const canDeleteSelection = user?.is_admin || (selectedMedia.size > 0 && mediaFiles.some(
+    m => selectedMedia.has(m.id) && m.uploaded_by === user?.id
+  ))
 
   if (personLoading) {
     return (
@@ -241,7 +249,7 @@ export default function PersonDetail() {
                 <button
                   onClick={handleDownloadSelected}
                   disabled={isDownloading}
-                  className="px-4 py-1.5 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                  className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
                   title="Download selected"
                 >
                   {isDownloading ? (
@@ -251,14 +259,16 @@ export default function PersonDetail() {
                   )}
                   <span>Download</span>
                 </button>
+                {canDeleteSelection && (
                 <button
                   onClick={handleDeleteSelected}
-                  className="px-4 py-1.5 bg-red-600 text-white text-sm font-medium rounded-md hover:bg-red-700 transition-colors flex items-center gap-2"
+                  className="text-xs px-3 py-1.5 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 transition-colors flex items-center gap-1.5"
                   title="Delete selected"
                 >
                   <HiTrash className="w-4 h-4" />
                   <span>Delete</span>
                 </button>
+                )}
                 <button
                   onClick={() => setSelectedMedia(new Set())}
                   className={`text-sm font-medium transition-colors flex items-center gap-2 px-3 py-1.5 rounded-md ${
@@ -274,7 +284,7 @@ export default function PersonDetail() {
               <button
                 onClick={handleDownloadAll}
                 disabled={mediaFiles.length === 0 || isDownloadingAll}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+                className={`text-xs px-3 py-1.5 font-medium rounded-md transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
                   mediaFiles.length === 0
                     ? isDarkMode
                       ? 'text-gray-600 bg-gray-800 cursor-not-allowed'
@@ -303,8 +313,49 @@ export default function PersonDetail() {
         </>
       )}
 
+      {/* Mobile selection bar */}
+      {selectedMedia.size > 0 && (
+        <div className={`md:hidden flex-shrink-0 border-b px-3 py-2.5 ${
+          isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => setSelectedMedia(new Set())}
+              className={`text-xs px-3 py-1.5 font-medium transition-colors min-h-[36px] flex items-center gap-1.5 rounded-md ${
+                isDarkMode ? 'text-gray-300 hover:text-white hover:bg-gray-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+              }`}
+            >
+              <HiX className="w-4 h-4" />
+              <span>{selectedMedia.size} selected</span>
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadSelected}
+                disabled={isDownloading}
+                className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors min-h-[36px] flex items-center gap-1.5"
+              >
+                {isDownloading ? (
+                  <div className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                ) : (
+                  <HiDownload className="w-4 h-4" />
+                )}
+                <span>Download</span>
+              </button>
+              {canDeleteSelection && (
+                <button
+                  onClick={handleDeleteSelected}
+                  className="text-xs px-3 py-1.5 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 transition-colors min-h-[36px]"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Media Grid */}
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 flex-1 min-h-0 overflow-y-auto">
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-20 flex-1 min-h-0 overflow-y-auto">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <div className={`inline-block animate-spin rounded-full h-12 w-12 border-b-2 ${isDarkMode ? 'border-gray-400' : 'border-gray-600'}`}></div>
@@ -318,7 +369,7 @@ export default function PersonDetail() {
             <div className={`${isDarkMode ? 'text-gray-500' : 'text-gray-400'} text-sm`}>This person doesn't appear in any photos or videos yet</div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-2 sm:gap-3 md:gap-4">
             {groupedMedia.map((item) => {
               if (item.type === 'single') {
                 const media = item.media
@@ -355,9 +406,10 @@ export default function PersonDetail() {
                         </div>
                       </div>
                     )}
-                    {media.media_type === 'video' && media.duration && (
-                      <div className="absolute bottom-2 left-2 bg-black bg-opacity-60 text-white text-xs px-1.5 py-0.5 rounded-md">
-                        {formatDuration(media.duration)}
+                    {media.media_type === 'video' && (
+                      <div className="absolute bottom-2 left-2 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+                        <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>{media.duration ? formatDuration(media.duration) : ''}</span>
                       </div>
                     )}
                     <input

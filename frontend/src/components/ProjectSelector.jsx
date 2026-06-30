@@ -17,7 +17,7 @@ export default function ProjectSelector() {
     queryFn: async () => (await api.get("/projects/my_projects/")).data,
     staleTime: 5 * 60 * 1000,
     retry: 1,
-    enabled: !!user?.is_admin, // Only fetch if user is admin
+    enabled: !!user, // Fetch for all logged-in users
   });
 
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function ProjectSelector() {
   }, [projectsData, setProjects]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
-  const displayText = selectedProject ? selectedProject.name : "All Projects";
+  const displayText = selectedProject ? selectedProject.name : "All Memories";
 
   // ---- width measurement ----
   const measureRef = useRef(null);
@@ -41,23 +41,30 @@ export default function ProjectSelector() {
     setSelectWidth(Math.min(textWidth + extra, max));
   }, [displayText, isDarkMode]); // re-measure when selection/theme changes
 
-  // Now we can do conditional returns after all hooks
-  if (!user?.is_admin) return null;
+  if (!user) return null;
+  if (!isLoading && projects.length === 0) return null;
+  if (error) return null;
 
   if (isLoading) {
     return (
-      <div className={`px-3  text-xs ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>
-        Loading projects...
+      <div className={`text-xs ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>
+        Loading...
       </div>
     );
   }
-  
-  // Show selector even if there are no projects, so "All Projects" is always available
-  if (error) return null;
 
+  // 1 project: show name as static label (no dropdown)
+  if (projects.length === 1) {
+    return (
+      <span className={`text-lg font-semibold ${isDarkMode ? "text-white" : "text-gray-900"}`}>
+        {projects[0].name}
+      </span>
+    );
+  }
+
+  // 2+ projects: show dropdown
   return (
     <div className="inline-flex items-center">
-      {/* hidden measurer */}
       <span
         ref={measureRef}
         className="absolute -z-10 opacity-0 pointer-events-none whitespace-nowrap text-lg font-semibold"
@@ -79,7 +86,7 @@ export default function ProjectSelector() {
           `}
         >
           <option value="" className={isDarkMode ? "bg-gray-800 text-white" : "bg-white text-gray-900"}>
-            All Projects
+            All Memories
           </option>
           {projects.map((p) => (
             <option

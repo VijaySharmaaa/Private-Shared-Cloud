@@ -46,7 +46,7 @@ export default function PopupDialog({
         <div className="flex items-center justify-end gap-2">
           {type === 'confirm' && (
             <button
-              className={`rounded-lg px-3 py-2 text-sm font-medium ${
+              className={`text-xs px-3 py-1.5 rounded-md font-medium ${
                 isDarkMode
                   ? 'bg-gray-700 hover:bg-gray-600 text-white'
                   : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
@@ -57,7 +57,7 @@ export default function PopupDialog({
             </button>
           )}
           <button
-            className="rounded-lg px-3 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white"
+            className="text-xs px-3 py-1.5 rounded-md font-medium bg-blue-600 hover:bg-blue-700 text-white"
             onClick={onConfirm}
           >
             {confirmLabel}

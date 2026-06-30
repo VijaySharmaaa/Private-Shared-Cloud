@@ -27,7 +27,7 @@ class ProjectSerializer(serializers.ModelSerializer):
     created_by_phone = serializers.CharField(source='created_by.phone_number', read_only=True, allow_null=True)
     user_count = serializers.SerializerMethodField()
     user_projects = UserProjectSerializer(many=True, read_only=True, source='user_projects.all')
-    
+
     class Meta:
         model = Project
         fields = [
@@ -35,22 +35,28 @@ class ProjectSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at', 'is_active', 'user_count', 'user_projects'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'created_by']
-    
+
     def get_user_count(self, obj):
-        """Get the count of users in the project"""
+        """Use prefetched cache if available to avoid extra query"""
+        cache = getattr(obj, '_prefetched_objects_cache', None)
+        if cache and 'user_projects' in cache:
+            return len(cache['user_projects'])
         return obj.user_projects.count()
 
 
 class ProjectListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for project lists"""
     user_count = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = Project
         fields = ['id', 'name', 'description', 'created_at', 'is_active', 'user_count']
         read_only_fields = ['id', 'created_at']
-    
+
     def get_user_count(self, obj):
-        """Get the count of users in the project"""
+        """Use prefetched cache if available to avoid extra query"""
+        cache = getattr(obj, '_prefetched_objects_cache', None)
+        if cache and 'user_projects' in cache:
+            return len(cache['user_projects'])
         return obj.user_projects.count()
 

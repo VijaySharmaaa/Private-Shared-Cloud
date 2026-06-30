@@ -92,7 +92,7 @@ export default function Collections() {
   if (error) {
     return (
       <div className={`h-full flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-white'}`}>
-        <div className="sticky top-14 sm:top-16 z-40 bg-white border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-4">
+        <div className="sticky top-0 z-40 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 sm:px-6 lg:px-8 py-3 sm:py-4">
           <h1 className={`text-xl sm:text-2xl font-normal ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Albums</h1>
         </div>
         <div className="flex items-center justify-center h-screen px-4">
@@ -130,7 +130,7 @@ export default function Collections() {
           {document.getElementById('page-header-actions') && createPortal(
             <button
               onClick={() => setShowCreateForm(!showCreateForm)}
-              className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
+              className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 transition-colors shadow-sm"
             >
               {showCreateForm ? 'Cancel' : '+ New Album'}
             </button>,
@@ -160,7 +160,7 @@ export default function Collections() {
               <button
                 type="submit"
                 disabled={createMutation.isPending}
-                className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+                className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50"
               >
                 {createMutation.isPending ? 'Creating...' : 'Create'}
               </button>
@@ -170,7 +170,7 @@ export default function Collections() {
                   setShowCreateForm(false)
                   setCollectionName('')
                 }}
-                className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                className={`text-xs px-3 py-1.5 font-medium rounded-md transition-colors ${
                   isDarkMode
                     ? 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                     : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
@@ -184,7 +184,7 @@ export default function Collections() {
       )}
 
       {/* Albums Grid */}
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 flex-1 min-h-0 overflow-y-auto">
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-20 flex-1 min-h-0 overflow-y-auto">
         {collectionsList.length === 0 ? (
           <div className="text-center py-20">
             <div className={`flex justify-center mb-4 ${isDarkMode ? 'text-gray-600' : 'text-gray-400'}`}>
@@ -200,7 +200,7 @@ export default function Collections() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 md:gap-4">
             {collectionsList.map((collection) => {
               // Get first 4 thumbnails for preview (collapse duplicate groups)
               const groupedPreview = groupMediaByDuplicate(collection.media_files || [])

@@ -37,16 +37,15 @@ class PersonSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'created_at', 'updated_at')
     
     def get_face_image_url(self, obj):
-        """Get thumbnail URL of the first face detection's media file"""
-        best_face = self._get_best_face(obj)
+        """Get face crop thumbnail URL (server-side cropped, single face)"""
+        best_face = self._get_best_face_cached(obj)
         if best_face and best_face.media_file and best_face.media_file.is_processed:
-            # Return the thumbnail URL endpoint (correct path: /api/media/files/{id}/thumbnail/)
-            return f"/api/media/files/{best_face.media_file.id}/thumbnail/"
+            return f"/api/people/{obj.id}/face_thumbnail/"
         return None
 
     def get_face_crop(self, obj):
         """Return face crop info for client-side face thumbnails."""
-        best_face = self._get_best_face(obj)
+        best_face = self._get_best_face_cached(obj)
         if not best_face or not best_face.media_file or not best_face.media_file.is_processed:
             return None
 
@@ -63,42 +62,48 @@ class PersonSerializer(serializers.ModelSerializer):
             'image_height': media_file.height
         }
 
+    def _get_best_face_cached(self, obj):
+        """Cache best face per person to avoid duplicate computation."""
+        cache = getattr(self, '_best_face_cache', None)
+        if cache is None:
+            self._best_face_cache = cache = {}
+        if obj.id not in cache:
+            cache[obj.id] = self._get_best_face(obj)
+        return cache[obj.id]
+
     def _get_best_face(self, obj):
-        """Only return full frontal faces for thumbnails - no fallback."""
+        """
+        Return the best face for thumbnail display.
+        Prefers: frontal full faces > frontal faces > largest high-confidence face.
+        Always returns a face if any exist (no more returning None for non-frontal).
+        """
         faces = self._get_prefetched_faces(obj)
         if faces is None:
             faces = list(obj.faces.select_related('media_file').all())
 
-        # Filter to only full frontal faces with processed media files
+        # Filter to faces with processed media files that have dimensions
         valid_faces = [
-            f for f in faces 
+            f for f in faces
             if f.media_file and f.media_file.is_processed and f.media_file.width and f.media_file.height
         ]
-        
-        # Debug: check why faces are being filtered out
-        if valid_faces and not any(self._is_full_face(f) for f in valid_faces):
-            # Log for debugging (can be removed later)
-            import logging
-            logger = logging.getLogger(__name__)
-            for f in valid_faces[:3]:  # Check first 3 faces
-                is_frontal = getattr(f, "is_frontal", False)
-                logger.debug(
-                    f"Person {obj.id} face {f.id}: is_frontal={is_frontal}, "
-                    f"media_processed={f.media_file.is_processed}, "
-                    f"media_size={f.media_file.width}x{f.media_file.height}, "
-                    f"face_size={f.width}x{f.height}, face_pos=({f.x},{f.y})"
-                )
-        
-        full_faces = [f for f in valid_faces if self._is_full_face(f)]
-        
-        if not full_faces:
+
+        if not valid_faces:
             return None
 
-        # Return the best full frontal face
-        return max(
-            full_faces,
-            key=lambda f: (f.confidence or 0.0, (f.width or 0) * (f.height or 0))
-        )
+        def face_score(f):
+            """Score a face: higher is better for thumbnails."""
+            score = (f.confidence or 0.0) * 100
+            # Bonus for larger faces (better quality embedding)
+            score += min((f.width or 0) * (f.height or 0) / 10000, 50)
+            # Big bonus for frontal faces
+            if getattr(f, 'is_frontal', False):
+                score += 200
+            # Bonus for full faces (not clipped by edge)
+            if self._is_full_face(f):
+                score += 100
+            return score
+
+        return max(valid_faces, key=face_score)
 
     def _get_prefetched_faces(self, obj):
         cache = getattr(obj, "_prefetched_objects_cache", {}) or {}

@@ -13,5 +13,8 @@ urlpatterns = [
     path('users/', views.list_users, name='list-users'),
     path('users/<int:user_id>/reset-password/', views.reset_user_password, name='reset-user-password'),
     path('users/<int:user_id>/delete/', views.delete_user, name='delete-user'),
+    path('tunnel-url/', views.tunnel_url, name='tunnel-url'),
+    path('tunnel-url/set/', views.set_tunnel_url, name='set-tunnel-url'),
+    path('tunnel-url/stop/', views.stop_tunnel, name='stop-tunnel'),
 ]
 

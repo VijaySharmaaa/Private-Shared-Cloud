@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, memo } from 'react'
 import api from '../api'
 
-export default function AuthenticatedVideo({ src, className = '', ...props }) {
+function AuthenticatedVideo({ src, className = '', ...props }) {
   const [videoUrl, setVideoUrl] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -61,3 +61,5 @@ export default function AuthenticatedVideo({ src, className = '', ...props }) {
     />
   )
 }
+
+export default memo(AuthenticatedVideo)

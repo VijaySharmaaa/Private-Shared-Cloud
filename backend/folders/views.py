@@ -25,34 +25,32 @@ class MediaCollectionViewSet(viewsets.ModelViewSet):
         user = self.request.user
         project_id = self.request.query_params.get('project_id')
         
+        base_qs = MediaCollection.objects.select_related('created_by').prefetch_related(
+            'media_files__uploaded_by', 'media_files__duplicate_groups'
+        )
+
         # Build media file filter based on project access
         if project_id:
             # Filter by specific project if user has access
             if user.is_admin or UserProject.objects.filter(user=user, project_id=project_id).exists():
-                # Only show collections that contain media from this project
-                return MediaCollection.objects.filter(
+                return base_qs.filter(
                     media_files__project_id=project_id
-                ).prefetch_related('media_files', 'created_by').distinct().order_by('-created_at', '-id')
+                ).distinct().order_by('-created_at', '-id')
             else:
-                # No access - return empty queryset
                 return MediaCollection.objects.none()
         elif not user.is_admin:
-            # Non-admins can ONLY see collections with media from projects they're assigned to
-            user_projects = Project.objects.filter(
+            user_project_ids = list(Project.objects.filter(
                 user_projects__user=user,
                 is_active=True
-            ).values_list('id', flat=True)
-            if user_projects:
-                # User has projects - only show collections with media from their projects
-                return MediaCollection.objects.filter(
-                    media_files__project_id__in=list(user_projects)
-                ).prefetch_related('media_files', 'created_by').distinct().order_by('-created_at', '-id')
+            ).values_list('id', flat=True))
+            if user_project_ids:
+                return base_qs.filter(
+                    media_files__project_id__in=user_project_ids
+                ).distinct().order_by('-created_at', '-id')
             else:
-                # User has no projects - show nothing
                 return MediaCollection.objects.none()
         else:
-            # Admin - all collections
-            return MediaCollection.objects.all().prefetch_related('media_files', 'created_by').order_by('-created_at', '-id')
+            return base_qs.all().order_by('-created_at', '-id')
     
     def perform_create(self, serializer):
         """Create collection"""
@@ -85,7 +83,7 @@ class MediaCollectionViewSet(viewsets.ModelViewSet):
         
         # Replace media_files with filtered version
         filtered_media_serializer = MediaFileSerializer(
-            media_files_queryset.prefetch_related('duplicate_groups').order_by('-uploaded_at', '-id'),
+            media_files_queryset.select_related('uploaded_by').prefetch_related('duplicate_groups').order_by('-uploaded_at', '-id'),
             many=True,
             context={'request': request}
         )
@@ -102,16 +100,15 @@ class MediaCollectionViewSet(viewsets.ModelViewSet):
         media_ids = request.data.get('media_ids', [])
         
         media_files = MediaFile.objects.filter(id__in=media_ids)
-        
+
         # Apply project filtering - only allow adding media from accessible projects
         if not user.is_admin:
-            user_projects = Project.objects.filter(
+            user_project_ids = list(Project.objects.filter(
                 user_projects__user=user,
                 is_active=True
-            ).values_list('id', flat=True)
-            if user_projects:
-                # User has projects - only allow files from their projects
-                media_files = media_files.filter(project_id__in=list(user_projects))
+            ).values_list('id', flat=True))
+            if user_project_ids:
+                media_files = media_files.filter(project_id__in=user_project_ids)
             else:
                 # User has no projects - no access
                 return Response(
@@ -168,17 +165,16 @@ class MediaCollectionViewSet(viewsets.ModelViewSet):
         
         collection = self.get_object()
         user = request.user
-        media_files = collection.media_files.all().prefetch_related('duplicate_groups')
-        
+        media_files = collection.media_files.all().select_related('uploaded_by').prefetch_related('duplicate_groups')
+
         # Apply project filtering - only download media from accessible projects
         if not user.is_admin:
-            user_projects = Project.objects.filter(
+            user_project_ids = list(Project.objects.filter(
                 user_projects__user=user,
                 is_active=True
-            ).values_list('id', flat=True)
-            if user_projects:
-                # User has projects - only include files from their projects
-                media_files = media_files.filter(project_id__in=list(user_projects))
+            ).values_list('id', flat=True))
+            if user_project_ids:
+                media_files = media_files.filter(project_id__in=user_project_ids)
             else:
                 # User has no projects - no access
                 return Response(

@@ -11,6 +11,7 @@ export default function Admin() {
   const [phoneNumbers, setPhoneNumbers] = useState('')
   const [csvFile, setCsvFile] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [filterProjectId, setFilterProjectId] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize] = useState(20)
   const queryClient = useQueryClient()
@@ -18,13 +19,20 @@ export default function Admin() {
   const { user: currentUser } = useAuthStore()
   const { showAlert, showConfirm, popupDialog } = usePopup(isDarkMode)
 
-  // Reset to first page when search query changes
+  // Fetch projects for filter dropdown
+  const { data: projectsList = [] } = useQuery({
+    queryKey: ['projects', 'my-projects'],
+    queryFn: async () => (await api.get('/projects/my_projects/')).data,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  // Reset to first page when search or project filter changes
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery])
+  }, [searchQuery, filterProjectId])
 
   const { data: usersData, isLoading } = useQuery({
-    queryKey: ['users', currentPage, searchQuery],
+    queryKey: ['users', currentPage, searchQuery, filterProjectId],
     queryFn: async () => {
       const params = {
         page: currentPage,
@@ -32,6 +40,9 @@ export default function Admin() {
       }
       if (searchQuery.trim()) {
         params.search = searchQuery.trim()
+      }
+      if (filterProjectId) {
+        params.project_id = filterProjectId
       }
       const response = await api.get('/auth/users/', { params })
       return response.data
@@ -156,8 +167,8 @@ export default function Admin() {
         </>
       )}
 
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 min-h-0 overflow-y-auto">
-        <div className={`rounded-lg shadow p-6 mb-6 ${
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 flex-1 min-h-0 overflow-y-auto">
+        <div className={`rounded-lg shadow p-4 sm:p-6 mb-4 sm:mb-6 ${
           isDarkMode ? 'bg-gray-800 border border-gray-700' : 'bg-white'
         }`}>
           <h3 className={`text-lg font-semibold mb-4 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
@@ -204,35 +215,53 @@ export default function Admin() {
             <button
               type="submit"
               disabled={provisionMutation.isPending}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="text-xs px-3 py-1.5 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
               {provisionMutation.isPending ? 'Provisioning...' : 'Provision Users'}
             </button>
           </form>
         </div>
 
-        <div className={`rounded-lg shadow p-6 ${
+        <div className={`rounded-lg shadow p-4 sm:p-6 ${
           isDarkMode ? 'bg-gray-800 border border-gray-700' : 'bg-white'
         }`}>
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3 sm:gap-4">
             <h3 className={`text-lg font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
               All Users {totalCount > 0 && `(${totalCount})`}
             </h3>
-            <div className="relative w-full sm:w-64">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <HiSearch className={`h-5 w-5 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`} />
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+              {projectsList.length > 0 && (
+                <select
+                  value={filterProjectId}
+                  onChange={(e) => setFilterProjectId(e.target.value)}
+                  className={`px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    isDarkMode
+                      ? 'bg-gray-700 border-gray-600 text-white'
+                      : 'border-gray-300 bg-white text-gray-900'
+                  }`}
+                >
+                  <option value="">All Memories</option>
+                  {projectsList.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              )}
+              <div className="relative w-full sm:w-64">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <HiSearch className={`h-5 w-5 ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`} />
+                </div>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  placeholder="Search by phone or name..."
+                  className={`block w-full pl-10 pr-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+                    isDarkMode
+                      ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400'
+                      : 'border-gray-300 bg-white text-gray-900'
+                  }`}
+                />
               </div>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={handleSearchChange}
-                placeholder="Search by phone or name..."
-                className={`block w-full pl-10 pr-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
-                  isDarkMode
-                    ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400'
-                    : 'border-gray-300 bg-white text-gray-900'
-                }`}
-              />
             </div>
           </div>
           {isLoading ? (
@@ -246,32 +275,32 @@ export default function Admin() {
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead className={isDarkMode ? 'bg-gray-700' : 'bg-gray-50'}>
                   <tr>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`px-3 sm:px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
-                      Phone Number
+                      Phone
                     </th>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`px-3 sm:px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
                       Name
                     </th>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`hidden sm:table-cell px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
                       Status
                     </th>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`hidden md:table-cell px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
-                      Password Set
+                      Password
                     </th>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`hidden md:table-cell px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
                       Created
                     </th>
-                    <th className={`px-6 py-3 text-left text-xs font-medium uppercase ${
+                    <th className={`px-2 sm:px-6 py-3 text-left text-xs font-medium uppercase ${
                       isDarkMode ? 'text-gray-300' : 'text-gray-500'
                     }`}>
                       Actions
@@ -298,12 +327,12 @@ export default function Admin() {
 
                       return (
                         <tr key={user.id}>
-                          <td className={`px-6 py-4 whitespace-nowrap text-sm ${
+                          <td className={`px-3 sm:px-6 py-3 sm:py-4 whitespace-nowrap text-sm ${
                             isDarkMode ? 'text-gray-200' : 'text-gray-900'
                           }`}>
                             {user.phone_number}
                           </td>
-                          <td className={`px-6 py-4 whitespace-nowrap text-sm ${
+                          <td className={`px-3 sm:px-6 py-3 sm:py-4 whitespace-nowrap text-sm ${
                             isDarkMode ? 'text-gray-200' : 'text-gray-900'
                           }`}>
                             {user.name || (
@@ -314,15 +343,15 @@ export default function Admin() {
                               </span>
                             )}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
+                          <td className="hidden sm:table-cell px-6 py-4 whitespace-nowrap">
                             <span
                               className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                                 user.is_active
-                                  ? isDarkMode 
-                                    ? 'bg-green-900 text-green-200' 
+                                  ? isDarkMode
+                                    ? 'bg-green-900 text-green-200'
                                     : 'bg-green-100 text-green-800'
-                                  : isDarkMode 
-                                    ? 'bg-red-900 text-red-200' 
+                                  : isDarkMode
+                                    ? 'bg-red-900 text-red-200'
                                     : 'bg-red-100 text-red-800'
                               }`}
                             >
@@ -330,25 +359,25 @@ export default function Admin() {
                             </span>
                             {isSuperuser && (
                               <span className={`ml-2 px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                                isDarkMode 
-                                  ? 'bg-blue-900 text-blue-200' 
+                                isDarkMode
+                                  ? 'bg-blue-900 text-blue-200'
                                   : 'bg-blue-100 text-blue-800'
                               }`}>
                                 Admin
                               </span>
                             )}
                           </td>
-                          <td className={`px-6 py-4 whitespace-nowrap text-sm ${
+                          <td className={`hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm ${
                             isDarkMode ? 'text-gray-400' : 'text-gray-500'
                           }`}>
                             {user.must_set_password ? 'No' : 'Yes'}
                           </td>
-                          <td className={`px-6 py-4 whitespace-nowrap text-sm ${
+                          <td className={`hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm ${
                             isDarkMode ? 'text-gray-400' : 'text-gray-500'
                           }`}>
                             {new Date(user.created_at).toLocaleDateString()}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          <td className="px-2 sm:px-6 py-3 sm:py-4 whitespace-nowrap text-sm">
                             <div className="flex items-center gap-2">
                               {canResetPassword && (
                                 <button

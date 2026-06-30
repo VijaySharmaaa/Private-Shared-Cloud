@@ -61,20 +61,24 @@ export default function People() {
     const { x, y, width, height, image_width, image_height } = faceCrop
     if (!width || !height || !image_width || !image_height) return undefined
 
+    // Calculate face center as percentage of image
     const centerX = (x + width / 2) / image_width
     const centerY = (y + height / 2) / image_height
-    const minDim = Math.min(image_width, image_height)
-    const target = 0.75
-    let zoom = Math.max((target * minDim) / width, (target * minDim) / height)
-    zoom = Math.min(Math.max(zoom, 1), 3)
 
-    const percentX = `${(centerX * 100).toFixed(2)}%`
-    const percentY = `${(centerY * 100).toFixed(2)}%`
+    // Zoom so the face fills ~70% of the circle (Google Photos style)
+    const faceSize = Math.max(width, height)
+    const containerSize = Math.min(image_width, image_height)
+    let zoom = (containerSize / faceSize) * 0.70
+    zoom = Math.min(Math.max(zoom, 1.2), 4.5)
+
+    const px = `${(centerX * 100).toFixed(1)}%`
+    const py = `${(centerY * 100).toFixed(1)}%`
 
     return {
-      objectPosition: `${percentX} ${percentY}`,
-      transform: `scale(${zoom})`,
-      transformOrigin: `${percentX} ${percentY}`,
+      objectFit: 'cover',
+      objectPosition: `${px} ${py}`,
+      transform: `scale(${zoom.toFixed(2)})`,
+      transformOrigin: `${px} ${py}`,
     }
   }
 
@@ -117,7 +121,7 @@ export default function People() {
   if (error) {
     return (
       <div className={`h-full flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-white'}`}>
-        <div className={`sticky top-14 sm:top-16 z-40 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-b px-4 sm:px-6 lg:px-8 py-4`}>
+        <div className={`sticky top-0 z-40 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-b px-3 sm:px-6 lg:px-8 py-3 sm:py-4`}>
           <h1 className={`text-xl sm:text-2xl font-normal ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>People</h1>
         </div>
         <div className="flex items-center justify-center h-screen px-4">
@@ -158,7 +162,7 @@ export default function People() {
       )}
 
       {/* People Grid */}
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 flex-1 min-h-0 overflow-y-auto">
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-20 flex-1 min-h-0 overflow-y-auto">
         {peopleList.length === 0 ? (
           <div className="text-center py-20">
             <div className={`flex justify-center mb-4 ${isDarkMode ? 'text-gray-600' : 'text-gray-400'}`}>
@@ -168,7 +172,7 @@ export default function People() {
             <div className={`${isDarkMode ? 'text-gray-500' : 'text-gray-400'} text-sm`}>Upload photos to enable face recognition</div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-4 sm:gap-6">
+          <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-2 sm:gap-4 md:gap-6">
             {peopleList.map((person) => {
               const faceImageUrl = person.face_image_url
               const faceStyle = getFaceFocusStyle(person.face_crop)
@@ -184,9 +188,8 @@ export default function People() {
                       {faceImageUrl ? (
                         <AuthenticatedImage
                           src={faceImageUrl}
-                          alt="Face"
-                          className="w-full h-full object-cover transition-transform duration-300"
-                          style={faceStyle}
+                          alt={person.name || 'Face'}
+                          className="w-full h-full object-cover"
                           loading="lazy"
                         />
                       ) : (

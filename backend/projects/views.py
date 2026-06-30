@@ -32,8 +32,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
         
         # Only admins can see projects
         if user.is_admin:
-            return Project.objects.filter(is_active=True)
-        
+            return Project.objects.filter(is_active=True).select_related(
+                'created_by'
+            ).prefetch_related(
+                'user_projects__user', 'user_projects__added_by'
+            )
+
         # Regular users cannot see projects at all
         return Project.objects.none()
     
@@ -47,8 +51,13 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return super().create(request, *args, **kwargs)
     
     def perform_create(self, serializer):
-        """Set created_by when creating project"""
-        serializer.save(created_by=self.request.user)
+        """Set created_by and auto-add creator to the project"""
+        project = serializer.save(created_by=self.request.user)
+        UserProject.objects.get_or_create(
+            user=self.request.user,
+            project=project,
+            defaults={'role': UserProject.ROLE_ADMIN, 'added_by': self.request.user},
+        )
     
     def update(self, request, *args, **kwargs):
         """Only admins can update projects"""
@@ -137,14 +146,19 @@ class ProjectViewSet(viewsets.ModelViewSet):
     
     @action(detail=False, methods=['get'])
     def my_projects(self, request):
-        """Get all projects the current user has access to - only admins can see projects"""
+        """Get projects the current user has access to"""
         user = request.user
-        
-        # Only admins can see projects
-        if not user.is_admin:
-            return Response([], status=status.HTTP_200_OK)
-        
-        projects = Project.objects.filter(is_active=True)
+
+        if user.is_admin:
+            # Admins see all active projects
+            projects = Project.objects.filter(is_active=True).prefetch_related('user_projects')
+        else:
+            # Regular users see only projects they're assigned to
+            projects = Project.objects.filter(
+                is_active=True,
+                user_projects__user=user,
+            ).prefetch_related('user_projects')
+
         serializer = ProjectListSerializer(projects, many=True, context={'request': request})
         return Response(serializer.data)
 

@@ -55,8 +55,8 @@ export default function SetPassword() {
   }
 
   return (
-    <div className={`min-h-screen flex items-center justify-center ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      <div className={`max-w-md w-full space-y-8 p-8 rounded-lg shadow-lg ${
+    <div className={`min-h-screen flex items-center justify-center px-4 ${isDarkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
+      <div className={`max-w-md w-full space-y-8 p-6 sm:p-8 rounded-lg shadow-lg ${
         isDarkMode ? 'bg-gray-800' : 'bg-white'
       }`}>
         <div>

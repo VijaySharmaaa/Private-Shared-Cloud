@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback, memo } from 'react'
 import { HiX, HiChevronLeft, HiChevronRight } from 'react-icons/hi'
 import AuthenticatedImage from './AuthenticatedImage'
 import AuthenticatedVideo from './AuthenticatedVideo'
 
-export default function MediaViewerModal({
+function MediaViewerModal({
   isOpen,
   items,
   startIndex = 0,
@@ -35,40 +35,41 @@ export default function MediaViewerModal({
     return () => window.removeEventListener('keydown', handleKey)
   }, [isOpen, currentIndex, items])
 
-  if (!isOpen || !items || items.length === 0) return null
+  const total = items?.length || 0
 
-  const current = items[currentIndex] || items[0]
-  const total = items.length
-
-  const handlePrev = () => {
+  const handlePrev = useCallback(() => {
     setCurrentIndex((prev) => (prev - 1 + total) % total)
-  }
+  }, [total])
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % total)
-  }
+  }, [total])
 
-  const handleBackdropClick = (e) => {
+  const handleBackdropClick = useCallback((e) => {
     if (e.target === e.currentTarget) {
       onClose?.()
     }
-  }
+  }, [onClose])
+
+  if (!isOpen || !items || items.length === 0) return null
+
+  const current = items[currentIndex] || items[0]
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-2 sm:p-4"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
       aria-label="Media viewer"
     >
       <div
-        className={`relative w-full max-w-6xl rounded-2xl overflow-hidden shadow-2xl ${
+        className={`relative w-full max-w-[95vw] sm:max-w-2xl md:max-w-4xl lg:max-w-6xl rounded-xl sm:rounded-2xl overflow-hidden shadow-2xl ${
           isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'
         }`}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200/10">
-          <div className="text-sm font-medium truncate">
+        <div className="flex items-center justify-between px-3 py-2 sm:px-4 sm:py-3 border-b border-gray-200/10">
+          <div className="text-xs sm:text-sm font-medium truncate flex-1 min-w-0 mr-2">
             {current?.original_filename || 'Media'}
           </div>
           <div className="flex items-center gap-2">
@@ -109,7 +110,7 @@ export default function MediaViewerModal({
             </>
           )}
 
-          <div className="flex items-center justify-center max-h-[75vh] bg-black">
+          <div className="flex items-center justify-center max-h-[65vh] sm:max-h-[75vh] bg-black">
             {current?.media_type === 'video' ? (
               <AuthenticatedVideo
                 src={current.file_url}
@@ -130,3 +131,5 @@ export default function MediaViewerModal({
     </div>
   )
 }
+
+export default memo(MediaViewerModal)

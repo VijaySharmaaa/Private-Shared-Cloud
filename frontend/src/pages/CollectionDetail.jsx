@@ -49,12 +49,17 @@ export default function CollectionDetail() {
 
   const deleteMediaMutation = useMutation({
     mutationFn: async (mediaIds) => {
-      await api.post('/media/files/delete_selected/', { media_ids: mediaIds })
+      const response = await api.post('/media/files/delete_selected/', { media_ids: mediaIds })
+      return response.data
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries(['collection', id])
       queryClient.invalidateQueries(['collections'])
       setSelectedMedia(new Set())
+      const { forbidden = [] } = data || {}
+      if (forbidden.length > 0) {
+        void showAlert(`${(data.deleted || []).length} file(s) deleted. ${forbidden.length} file(s) were not deleted because they were uploaded by another user.`)
+      }
     },
   })
 
@@ -143,6 +148,9 @@ export default function CollectionDetail() {
   const mediaFiles = Array.isArray(collection?.media_files) ? collection.media_files : []
   const groupedMedia = useMemo(() => groupMediaByDuplicate(mediaFiles), [mediaFiles])
   const canDelete = collection?.created_by === user?.id || user?.is_admin
+  const canDeleteSelection = user?.is_admin || (selectedMedia.size > 0 && mediaFiles.some(
+    m => selectedMedia.has(m.id) && m.uploaded_by === user?.id
+  ))
 
   if (isLoading) {
     return (
@@ -235,30 +243,30 @@ export default function CollectionDetail() {
                 <button
                   onClick={handleDownloadSelected}
                   disabled={isDownloading}
-                  className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+                  className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
                 >
                   {isDownloading ? (
-                    <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                    <div className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
                   ) : (
-                    <HiDownload className="w-5 h-5" />
+                    <HiDownload className="w-3.5 h-3.5" />
                   )}
                 </button>
-                {canDelete && (
+                {canDeleteSelection && (
                   <button
                     onClick={handleDeleteSelected}
-                    className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors"
+                    className="text-xs px-3 py-1.5 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 transition-colors"
                   >
-                    <HiTrash className="w-5 h-5" />
+                    <HiTrash className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <button
                   onClick={() => setSelectedMedia(new Set())}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ${
+                  className={`text-xs px-3 py-1.5 font-medium rounded-md transition-colors flex items-center gap-1.5 ${
                     isDarkMode ? 'text-gray-300 hover:bg-gray-700 hover:text-white' : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'
                   }`}
                   title="Cancel selection"
                 >
-                  <HiX className="w-5 h-5" />
+                  <HiX className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Cancel</span>
                 </button>
               </>
@@ -267,16 +275,16 @@ export default function CollectionDetail() {
                 <button
                   onClick={handleDownloadAlbum}
                   disabled={isDownloadingAll}
-                  className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                  className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
                 >
                   {isDownloadingAll ? (
                     <>
-                      <div className="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                      <div className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-white"></div>
                       <span className="hidden sm:inline">Downloading...</span>
                     </>
                   ) : (
                     <>
-                      <HiDownload className="w-5 h-5" />
+                      <HiDownload className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">Download Album</span>
                     </>
                   )}
@@ -284,11 +292,11 @@ export default function CollectionDetail() {
                 {canDelete && (
                   <button
                     onClick={handleDeleteCollection}
-                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                    className={`text-xs px-3 py-1.5 font-medium rounded-md transition-colors ${
                       isDarkMode ? 'text-red-400 hover:bg-gray-700' : 'text-red-600 hover:bg-gray-100'
                     }`}
                   >
-                    <HiTrash className="w-5 h-5" />
+                    <HiTrash className="w-3.5 h-3.5" />
                   </button>
                 )}
               </>
@@ -299,8 +307,49 @@ export default function CollectionDetail() {
         </>
       )}
 
+      {/* Mobile selection bar */}
+      {selectedMedia.size > 0 && (
+        <div className={`md:hidden flex-shrink-0 border-b px-3 py-2.5 ${
+          isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => setSelectedMedia(new Set())}
+              className={`text-xs px-3 py-1.5 font-medium transition-colors min-h-[36px] flex items-center gap-1.5 rounded-md ${
+                isDarkMode ? 'text-gray-300 hover:text-white hover:bg-gray-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+              }`}
+            >
+              <HiX className="w-4 h-4" />
+              <span>{selectedMedia.size} selected</span>
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleDownloadSelected}
+                disabled={isDownloading}
+                className="text-xs px-3 py-1.5 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors min-h-[36px] flex items-center gap-1.5"
+              >
+                {isDownloading ? (
+                  <div className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                ) : (
+                  <HiDownload className="w-4 h-4" />
+                )}
+                <span>Download</span>
+              </button>
+              {canDeleteSelection && (
+                <button
+                  onClick={handleDeleteSelected}
+                  className="text-xs px-3 py-1.5 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 transition-colors min-h-[36px]"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Media Grid */}
-      <div className="px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 flex-1 min-h-0 overflow-y-auto">
+      <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-20 flex-1 min-h-0 overflow-y-auto">
         {mediaFiles.length === 0 ? (
           <div className="text-center py-20">
             <div className={`flex justify-center mb-4 ${isDarkMode ? 'text-gray-600' : 'text-gray-400'}`}>
@@ -312,7 +361,7 @@ export default function CollectionDetail() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-3 md:gap-4">
             {groupedMedia.map((item) => {
             if (item.type === 'single') {
               const media = item.media
@@ -355,7 +404,7 @@ export default function CollectionDetail() {
                   </div>
                   {media.media_type === 'video' && (
                     <div className="absolute bottom-2 left-2 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
-                      <span>{'>'}</span>
+                      <svg className="w-3 h-3 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                       <span>
                         {media.duration
                           ? `${Math.floor(media.duration / 60)}:${String(Math.floor(media.duration % 60)).padStart(2, '0')}`

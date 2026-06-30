@@ -1,61 +1,33 @@
-# MediaCloud Caddy Configuration
-# For Windows deployment with IP access (no domain)
-# 
-# IMPORTANT: Change ports below if you have conflicts!
-# Default: HTTP on 8080, HTTPS on 8443 (to avoid conflicts with common ports 80/443)
-# To use standard ports, change :8080 to :80 and :8443 to :443
+# MediaCloud Production Caddy Configuration
+# Reverse proxy: frontend static + Django API via Uvicorn (4 workers)
+#
+# Usage: caddy run --config Caddyfile
+# Then tunnel: cloudflared tunnel --url http://localhost:8080
 
-# HTTP server (port 8080 - change if needed)
 :8080 {
-    # Reverse proxy to Django backend
-    # Change 8000 to your Django port if different
-    reverse_proxy /api/* localhost:8000
-    
-    # Serve frontend static files
-    root * frontend/dist
-    try_files {path} /index.html
-    
-    # File server for media files
-    handle /media/* {
-        reverse_proxy localhost:8000
-    }
-    
-    # Enable CORS for API
-    @cors {
-        path /api/*
-    }
-    header @cors {
-        Access-Control-Allow-Origin "*"
-        Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
-        Access-Control-Allow-Headers "Authorization, Content-Type"
-    }
-}
+    # API requests -> Uvicorn (4 workers on port 8888)
+    reverse_proxy /api/* localhost:8888
 
-# HTTPS server (port 8443 - change if needed)
-:8443 {
-    # Generate self-signed certificate
-    tls internal
-    
-    # Reverse proxy to Django backend
-    # Change 8000 to your Django port if different
-    reverse_proxy /api/* localhost:8000
-    
-    # Serve frontend static files
-    root * frontend/dist
-    try_files {path} /index.html
-    
-    # File server for media files
+    # Media file serving -> Uvicorn
     handle /media/* {
-        reverse_proxy localhost:8000
+        reverse_proxy localhost:8888
     }
-    
-    # Enable CORS for API
+
+    # Frontend static files (built with: cd frontend && npm run build)
+    root * frontend/dist
+    file_server
+    try_files {path} /index.html
+
+    # CORS headers for API
     @cors {
         path /api/*
     }
     header @cors {
         Access-Control-Allow-Origin "*"
-        Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+        Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         Access-Control-Allow-Headers "Authorization, Content-Type"
     }
+
+    # Compression
+    encode gzip zstd
 }

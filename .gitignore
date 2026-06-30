@@ -50,6 +50,13 @@ desktop.ini
 MediaCloud/
 *.tmp
 
+# Celery beat schedule (runtime data)
+celerybeat-schedule*
+
+# Backend has no Node deps
+backend/package.json
+backend/package-lock.json
+
 # Python virtualenvs inside backend
 backend/.venv/
 backend/venv/
@@ -57,4 +64,12 @@ backend/venv/
 # Local test data / large artifacts
 Testing Data/
 Testing Data.zip
+
+# Dev caches (Vite / pytest / coverage)
+.vite/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
 
